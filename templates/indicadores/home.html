@@ -502,6 +502,11 @@
       <span class="text-label">Indicadores</span>
     </a>
 
+    <a href="{{ url_for('indicadores.admin') }}">
+      <span class="icon-left"><i class="fa-solid fa-gears"></i></span>
+      <span class="text-label">Administración</span>
+    </a>
+
     <div class="sidebar-footer" data-skip-search="true">
       <p>Usuario actual:</p>
       <p><strong>{{ session['usuario'] if session and session.get('usuario') else '—' }}</strong></p>
