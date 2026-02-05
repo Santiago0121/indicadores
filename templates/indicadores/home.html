@@ -5,7 +5,6 @@
   <title>AXIS - Indicadores</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-  <!-- Fuente -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
@@ -13,7 +12,6 @@
   <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='icono.png') }}">
   <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
 
-  <!-- Font Awesome -->
   <link rel="stylesheet"
         href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
         crossorigin="anonymous" referrerpolicy="no-referrer" />
@@ -465,7 +463,6 @@
 </head>
 
 <body data-theme="{{ axis_theme or 'default' }}">
-  <!-- SIDEBAR -->
   <div class="sidebar collapsed" id="sidebar">
 
     <div class="sidebar-brand">
@@ -502,11 +499,6 @@
       <span class="text-label">Indicadores</span>
     </a>
 
-    <a href="{{ url_for('indicadores.admin') }}">
-      <span class="icon-left"><i class="fa-solid fa-gears"></i></span>
-      <span class="text-label">Administración</span>
-    </a>
-
     <div class="sidebar-footer" data-skip-search="true">
       <p>Usuario actual:</p>
       <p><strong>{{ session['usuario'] if session and session.get('usuario') else '—' }}</strong></p>
@@ -517,7 +509,6 @@
     </div>
   </div>
 
-  <!-- MAIN -->
   <main class="main">
     <div class="page-container">
       <header class="page-header">
@@ -577,7 +568,8 @@
     </div>
   </main>
 
-  <script>
+<script>
+    // --- LÓGICA DE INTERFAZ ORIGINAL ---
     const body = document.body;
     const sidebar = document.getElementById('sidebar');
     const toggleBtn = document.getElementById('toggle-btn');
@@ -586,11 +578,7 @@
 
     (function initTheme(){
       const saved = localStorage.getItem('theme');
-      if (saved) {
-        if (saved === 'dark') body.classList.add('dark-mode');
-      } else if (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) {
-        body.classList.add('dark-mode');
-      }
+      if (saved === 'dark') body.classList.add('dark-mode');
       const isDark = body.classList.contains('dark-mode');
       themeBtn.innerHTML = isDark ? '<i class="fa-solid fa-sun"></i>' : '<i class="fa-solid fa-moon"></i>';
     })();
@@ -604,266 +592,322 @@
 
     toggleBtn.addEventListener('click', () => sidebar.classList.toggle('collapsed'));
 
-    function clearHighlights(root){
-      root.querySelectorAll('mark.sidebar-hit').forEach(m=>{
-        const parent = m.parentNode;
-        parent.replaceChild(document.createTextNode(m.textContent), m);
-        parent.normalize();
-      });
-    }
-    function highlightText(node, query){
-      const text = node.textContent;
-      const idx = text.toLowerCase().indexOf(query.toLowerCase());
-      if (idx === -1) return;
-      const before = document.createTextNode(text.slice(0, idx));
-      const hit = document.createElement('mark');
-      hit.className = 'sidebar-hit';
-      hit.textContent = text.slice(idx, idx + query.length);
-      const after = document.createTextNode(text.slice(idx + query.length));
-      node.textContent = '';
-      node.appendChild(before); node.appendChild(hit); node.appendChild(after);
-    }
-
-    const sidebarEl = document.getElementById('sidebar');
-    const allLinksSelector = 'a:not([data-skip-search])';
-
-    if (searchInp){
-      searchInp.addEventListener('input', function(){
-        const q = this.value.trim().toLowerCase();
-        const allLinks = sidebarEl.querySelectorAll(allLinksSelector);
-        clearHighlights(sidebarEl);
-        allLinks.forEach(a => a.style.display = 'flex');
-        if (!q) return;
-
-        allLinks.forEach(link => {
-          const label = link.innerText.toLowerCase();
-          const textNode = link.querySelector('.text-label') || link;
-          const match = label.includes(q);
-          link.style.display = match ? 'flex' : 'none';
-          if (match && textNode) highlightText(textNode, q);
-        });
-      });
-    }
-  </script>
-
-  <!-- MÓDULO INDICADORES (JS) -->
-  <script>
-    // ✅ Selección: puede ser proceso o subproceso
-    let selectedTarget = null; // {type: "proceso"|"subproceso", id: number, proc: string, sub?: string}
-
+    // --- LÓGICA DE INDICADORES (CON FIXES) ---
+    let selectedTarget = null; 
     const treeWrap = document.getElementById("treeWrap");
     const treeFilter = document.getElementById("treeFilter");
     const crumb = document.getElementById("crumb");
     const listado = document.getElementById("listado");
-
     const q = document.getElementById("q");
     const btnBuscar = document.getElementById("btnBuscar");
     const btnAgregar = document.getElementById("btnAgregar");
     const btnCargar = document.getElementById("btnCargar");
 
     function esc(s){
-      return (s ?? "").toString()
-        .replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;")
-        .replaceAll('"',"&quot;").replaceAll("'","&#039;");
-    }
-
-    async function getTree(){
-      const res = await fetch("/indicadores/api/tree");
-      return await res.json();
+      return (s ?? "").toString().replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;").replaceAll("'","&#039;");
     }
 
     async function loadTree(){
-      treeWrap.innerHTML = `<div class="empty">Cargando procesos...</div>`;
-      const json = await getTree();
-      if(!json.ok){
-        treeWrap.innerHTML = `<div class="empty">No se pudo cargar el árbol.</div>`;
-        return;
+      try {
+        const res = await fetch("/indicadores/api/tree");
+        const json = await res.json();
+        if(json.ok) renderTree(json.data);
+      } catch (e) {
+        treeWrap.innerHTML = `<div class="empty">Error al conectar con el servidor.</div>`;
       }
-      renderTree(json.data);
-    }
-
-    function clearActive(){
-      treeWrap.querySelectorAll(".sub.active").forEach(x => x.classList.remove("active"));
-      treeWrap.querySelectorAll(".proc-h.active").forEach(x => x.classList.remove("active"));
     }
 
     function renderTree(data){
       const filter = (treeFilter.value || "").trim().toLowerCase();
-
-      const html = data.map(p => {
+      treeWrap.innerHTML = data.map(p => {
         const procMatch = p.nombre.toLowerCase().includes(filter);
         const subs = (p.subprocesos || []).filter(sp => !filter || procMatch || sp.nombre.toLowerCase().includes(filter));
         if(filter && !procMatch && subs.length === 0) return "";
 
         const subsHtml = subs.map(sp => `
           <div class="sub" data-type="subproceso" data-id="${sp.id}" data-proc="${esc(p.nombre)}" data-sub="${esc(sp.nombre)}">
-            <span class="dot"></span>
-            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(sp.nombre)}</span>
-          </div>
-        `).join("");
-
-        const hasSubs = (p.subprocesos || []).length > 0;
+            <span class="dot"></span><span>${esc(sp.nombre)}</span>
+          </div>`).join("");
 
         return `
           <div class="proc">
-            <!-- ✅ Ahora el proceso también se puede seleccionar -->
             <div class="proc-h" data-type="proceso" data-id="${p.id}" data-proc="${esc(p.nombre)}">
-              <div class="left">
-                <span class="badge"></span>
-                <span class="name" title="${esc(p.nombre)}">${esc(p.nombre)}</span>
-              </div>
-              <span class="chev">
-                <span class="mini">${hasSubs ? "Subprocesos" : "Sin subprocesos"}</span>
-                <span class="mini">▾</span>
-              </span>
+              <div class="left"><span class="badge"></span><span class="name">${esc(p.nombre)}</span></div>
+              <span class="chev"><span class="mini">${(p.subprocesos || []).length > 0 ? "Subprocesos" : "Directo"}</span> ▾</span>
             </div>
-
-            <div class="subs">
-              ${subsHtml || `<div class="empty" style="margin:6px 6px 0 0;">Sin subprocesos (puedes usar el proceso directamente)</div>`}
-            </div>
-          </div>
-        `;
+            <div class="subs">${subsHtml || '<div class="empty">Sin subprocesos</div>'}</div>
+          </div>`;
       }).join("");
 
-      treeWrap.innerHTML = html || `<div class="empty">Sin resultados.</div>`;
+      treeWrap.querySelectorAll(".proc-h").forEach(h => h.addEventListener("click", () => {
+        h.parentElement.querySelector(".subs").classList.toggle("open");
+        selectTarget({ type: "proceso", id: h.dataset.id, proc: h.dataset.proc }, h);
+      }));
 
-      // Expand/collapse
-      treeWrap.querySelectorAll(".proc-h").forEach(h => {
-        h.addEventListener("click", (ev) => {
-          const wrap = h.parentElement;
-          const subs = wrap.querySelector(".subs");
-          if (subs) subs.classList.toggle("open");
-
-          // ✅ también seleccionar proceso al hacer click en el header
-          selectTarget({
-            type: "proceso",
-            id: Number(h.dataset.id),
-            proc: h.dataset.proc
-          }, { highlightEl: h });
-        });
-      });
-
-      // Seleccionar subproceso
-      treeWrap.querySelectorAll(".sub").forEach(s => {
-        s.addEventListener("click", async (ev) => {
-          ev.stopPropagation();
-          selectTarget({
-            type: "subproceso",
-            id: Number(s.dataset.id),
-            proc: s.dataset.proc,
-            sub: s.dataset.sub
-          }, { highlightEl: s });
-        });
-      });
-
-      if(filter){ treeWrap.querySelectorAll(".subs").forEach(x => x.classList.add("open")); }
+      treeWrap.querySelectorAll(".sub").forEach(s => s.addEventListener("click", (e) => {
+        e.stopPropagation();
+        selectTarget({ type: "subproceso", id: s.dataset.id, proc: s.dataset.proc, sub: s.dataset.sub }, s);
+      }));
     }
 
-    async function selectTarget(target, {highlightEl} = {}){
+    function selectTarget(target, el){
       selectedTarget = target;
-
-      clearActive();
-      if (highlightEl){
-        if (target.type === "proceso") highlightEl.classList.add("active");
-        else highlightEl.classList.add("active");
-      }
-
-      crumb.textContent = target.type === "proceso"
-        ? `${target.proc}`
-        : `${target.proc}  ›  ${target.sub}`;
-
-      btnAgregar.disabled = false;
-      btnCargar.disabled = false;
-
-      await loadIndicadores();
+      treeWrap.querySelectorAll(".active").forEach(x => x.classList.remove("active"));
+      el.classList.add("active");
+      crumb.textContent = target.sub ? `${target.proc} › ${target.sub}` : target.proc;
+      btnAgregar.disabled = btnCargar.disabled = false;
+      loadIndicadores();
     }
 
     async function loadIndicadores(){
-      if(!selectedTarget){
-        listado.innerHTML = `<div class="empty">Selecciona un proceso o subproceso para mostrar los indicadores.</div>`;
-        return;
-      }
-
+      if(!selectedTarget) return;
       const url = new URL("/indicadores/api/list", window.location.origin);
-
-      if (selectedTarget.type === "subproceso"){
-        url.searchParams.set("subproceso_id", selectedTarget.id);
-      } else {
-        url.searchParams.set("proceso_id", selectedTarget.id);
-      }
-
-      const search = (q.value || "").trim();
-      if(search) url.searchParams.set("q", search);
+      url.searchParams.set(selectedTarget.type === "subproceso" ? "subproceso_id" : "proceso_id", selectedTarget.id);
+      if(q.value) url.searchParams.set("q", q.value);
 
       const res = await fetch(url);
       const json = await res.json();
-
-      if(!json.ok){
-        listado.innerHTML = `<div class="empty">No se pudo cargar el listado.</div>`;
+      if(!json.ok || json.count === 0){
+        listado.innerHTML = `<div class="empty">No se encontraron indicadores.</div>`;
         return;
       }
 
-      if(json.count === 0){
-        listado.innerHTML = `<div class="empty">No hay indicadores para esta selección.</div>`;
-        return;
-      }
-
-      const rows = json.data.map(i => `
-        <tr>
-          <td>${esc(i.nombre)}</td>
-          <td class="muted">${esc(i.descripcion || "")}</td>
-          <td>${esc(i.frecuencia)}</td>
-          <td>${i.meta === null ? "<span class='muted'>—</span>" : esc(i.meta)} ${esc(i.unidad || "")}</td>
-          <td>
-            ${i.activo
-              ? "<span class='badge-pill on'><i class='fa-solid fa-circle-check'></i> Activo</span>"
-              : "<span class='badge-pill off'><i class='fa-solid fa-circle-xmark'></i> Inactivo</span>"}
-          </td>
-        </tr>
-      `).join("");
-
-      listado.innerHTML = `
-        <table>
-          <thead>
-            <tr>
-              <th>Indicador</th>
-              <th>Descripción</th>
-              <th>Frecuencia</th>
-              <th>Meta</th>
-              <th>Estado</th>
-            </tr>
-          </thead>
-          <tbody>${rows}</tbody>
-        </table>
-      `;
+      listado.innerHTML = `<table>
+        <thead><tr><th>Indicador</th><th>Descripción</th><th>Frecuencia</th><th>Meta</th><th>Estado</th><th>Acciones</th></tr></thead>
+        <tbody>${json.data.map(i => `
+          <tr>
+            <td>${esc(i.nombre)}</td>
+            <td class="muted">${esc(i.descripcion)}</td>
+            <td>${esc(i.frecuencia)}</td>
+            <td>${i.meta ?? '—'} ${esc(i.unidad)}</td>
+            <td><span class="badge-pill ${i.activo ? 'on' : 'off'}">${i.activo ? 'Activo' : 'Inactivo'}</span></td>
+            <td>
+              <button class="btn btn-ghost btn-edit" data-id="${i.id}"><i class="fa-solid fa-pen"></i></button>
+              <button class="btn btn-ghost btn-delete" data-id="${i.id}"><i class="fa-solid fa-trash"></i></button>
+            </td>
+          </tr>`).join("")}</tbody></table>`;
     }
 
+   listado.addEventListener("click", async (e) => {
+    const btnEdit = e.target.closest(".btn-edit");
+    const btnDelete = e.target.closest(".btn-delete");
+
+    btnAgregar.addEventListener("click", async () => {
+    // Verificamos que haya algo seleccionado en el árbol
+    if (!selectedTarget) {
+        Swal.fire('Atención', 'Selecciona un proceso o subproceso primero', 'warning');
+        return;
+    }
+
+    const { value: formValues } = await Swal.fire({
+        title: 'Nuevo Indicador',
+        html: `
+            <div style="text-align:left; font-family:'Inter',sans-serif;">
+                <p style="font-size:12px; color:var(--brand); font-weight:800; margin-bottom:15px;">
+                    <i class="fa-solid fa-location-dot"></i> Destino: ${crumb.textContent}
+                </p>
+                
+                <label style="font-weight:700; font-size:11px; color:#64748b;">NOMBRE DEL INDICADOR</label>
+                <input id="add-nom" class="swal2-input" placeholder="Ej: Cumplimiento de metas" style="width:100%; margin:5px 0 15px 0;">
+                
+                <label style="font-weight:700; font-size:11px; color:#64748b;">DESCRIPCIÓN</label>
+                <textarea id="add-des" class="swal2-textarea" placeholder="Breve explicación..." style="width:100%; margin:5px 0 15px 0; height:80px;"></textarea>
+                
+                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:10px;">
+                    <div>
+                        <label style="font-weight:700; font-size:11px; color:#64748b;">FRECUENCIA</label>
+                        <select id="add-fre" class="swal2-input" style="width:100%; margin:5px 0 0 0;">
+                            <option value="Mensual">Mensual</option>
+                            <option value="Bimestral">Bimestral</option>
+                            <option value="Trimestral">Trimestral</option>
+                            <option value="Semestral">Semestral</option>
+                            <option value="Anual">Anual</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label style="font-weight:700; font-size:11px; color:#64748b;">META</label>
+                        <input id="add-met" type="number" step="0.01" class="swal2-input" placeholder="0.00" style="width:100%; margin:5px 0 0 0;">
+                    </div>
+                </div>
+                
+                <label style="font-weight:700; font-size:11px; color:#64748b; margin-top:15px; display:block;">UNIDAD DE MEDIDA</label>
+                <input id="add-uni" class="swal2-input" placeholder="%" value="%" style="width:100%; margin:5px 0 0 0;">
+            </div>`,
+        showCancelButton: true,
+        confirmButtonColor: '#0ea5ff',
+        confirmButtonText: '<i class="fa-solid fa-save"></i> Crear Indicador',
+        cancelButtonText: 'Cancelar',
+        focusConfirm: false,
+        preConfirm: () => {
+            const nombre = document.getElementById('add-nom').value.trim();
+            if (!nombre) {
+                Swal.showValidationMessage('El nombre es obligatorio');
+                return false;
+            }
+            return {
+                nombre: nombre,
+                descripcion: document.getElementById('add-des').value.trim(),
+                frecuencia: document.getElementById('add-fre').value,
+                meta: document.getElementById('add-met').value,
+                unidad: document.getElementById('add-uni').value,
+                // Enviamos el ID según lo que esté seleccionado
+                proceso_id: selectedTarget.type === 'proceso' ? selectedTarget.id : null,
+                subproceso_id: selectedTarget.type === 'subproceso' ? selectedTarget.id : null
+            }
+        }
+    });
+
+    if (formValues) {
+        try {
+            const res = await fetch('/indicadores/api/indicadores', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(formValues)
+            });
+            const json = await res.json();
+
+            if (json.ok) {
+                Swal.fire({ icon: 'success', title: 'Indicador Creado', timer: 1500, showConfirmButton: false });
+                loadIndicadores(); // Refrescar la tabla automáticamente
+            } else {
+                Swal.fire('Error', json.msg || 'No se pudo crear el indicador', 'error');
+            }
+        } catch (error) {
+            Swal.fire('Error', 'Fallo de conexión con el servidor', 'error');
+        }
+    }
+});
+
+    // --- BOTÓN EDITAR ---
+    if (btnEdit) {
+        const id = btnEdit.dataset.id;
+        try {
+            const res = await fetch(`/indicadores/api/indicadores/${id}`);
+            const json = await res.json();
+            if(!json.ok) throw new Error("No encontrado");
+
+            const i = json.data;
+            const { value: formValues } = await Swal.fire({
+                title: 'Editar Indicador',
+                html: `
+                    <div style="text-align:left;">
+                        <label style="font-weight:700; font-size:12px;">NOMBRE</label>
+                        <input id="sw-nom" class="swal2-input" value="${esc(i.nombre)}">
+                        <label style="font-weight:700; font-size:12px;">FRECUENCIA</label>
+                        <input id="sw-fre" class="swal2-input" value="${esc(i.frecuencia)}">
+                        <label style="font-weight:700; font-size:12px;">META</label>
+                        <input id="sw-met" type="number" step="0.01" class="swal2-input" value="${i.meta || ''}">
+                    </div>`,
+                showCancelButton: true,
+                confirmButtonColor: '#0ea5ff',
+                confirmButtonText: 'Actualizar',
+                preConfirm: () => ({
+                    nombre: document.getElementById('sw-nom').value,
+                    frecuencia: document.getElementById('sw-fre').value,
+                    meta: document.getElementById('sw-met').value
+                })
+            });
+
+            if (formValues) {
+                const putRes = await fetch(`/indicadores/api/indicadores/${id}`, {
+                    method: 'PUT',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify(formValues)
+                });
+                const putJson = await putRes.json();
+                if(putJson.ok) {
+                    Swal.fire({ icon: 'success', title: 'Actualizado', timer: 1000, showConfirmButton: false });
+                    loadIndicadores(); 
+                }
+            }
+        } catch (err) {
+            Swal.fire('Error', 'No se pudo editar el indicador', 'error');
+        }
+    }
+
+    // --- BOTÓN ELIMINAR ---
+    if (btnDelete) {
+        const id = btnDelete.dataset.id;
+        const confirm = await Swal.fire({
+            title: '¿Eliminar indicador?',
+            text: "Esta acción no se puede deshacer.",
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#ef4444',
+            confirmButtonText: 'Sí, eliminar',
+            cancelButtonText: 'Cancelar'
+        });
+
+        if (confirm.isConfirmed) {
+            try {
+                const res = await fetch(`/indicadores/api/indicadores/${id}`, { method: 'DELETE' });
+                const delJson = await res.json();
+                if (delJson.ok) {
+                    Swal.fire('Eliminado', '', 'success');
+                    loadIndicadores();
+                }
+            } catch (err) {
+                Swal.fire('Error', 'No se pudo eliminar.', 'error');
+            }
+        }
+    }
+});
+
+
+btnCargar.addEventListener("click", async () => {
+    if (!selectedTarget) {
+        Swal.fire('Atención', 'Selecciona un proceso o subproceso para saber dónde cargar los datos.', 'warning');
+        return;
+    }
+
+    const { value: file } = await Swal.fire({
+        title: 'Carga Masiva de Indicadores',
+        input: 'file',
+        inputAttributes: {
+            'accept': '.csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel',
+            'aria-label': 'Subir archivo de indicadores'
+        },
+        text: `Los indicadores se cargarán en: ${crumb.textContent}`,
+        showCancelButton: true,
+        confirmButtonColor: '#0ea5ff',
+        confirmButtonText: '<i class="fa-solid fa-upload"></i> Subir Archivo',
+        cancelButtonText: 'Cancelar'
+    });
+
+    if (file) {
+        const formData = new FormData();
+        formData.append('archivo', file);
+        formData.append('proceso_id', selectedTarget.type === 'proceso' ? selectedTarget.id : '');
+        formData.append('subproceso_id', selectedTarget.type === 'subproceso' ? selectedTarget.id : '');
+
+        Swal.fire({
+            title: 'Procesando...',
+            text: 'Estamos validando y cargando tus indicadores.',
+            allowOutsideClick: false,
+            didOpen: () => { Swal.showLoading(); }
+        });
+
+        try {
+            const res = await fetch('/indicadores/api/cargar-masivo', {
+                method: 'POST',
+                body: formData // No enviamos headers, el navegador pone el Boundary automáticamente
+            });
+            const json = await res.json();
+
+            if (json.ok) {
+                Swal.fire('¡Éxito!', `Se han cargado ${json.count} indicadores correctamente.`, 'success');
+                loadIndicadores();
+            } else {
+                Swal.fire('Error de Carga', json.msg || 'El archivo no tiene el formato correcto', 'error');
+            }
+        } catch (error) {
+            Swal.fire('Error', 'No se pudo comunicar con el servidor de AXIS', 'error');
+        }
+    }
+});
     btnBuscar.addEventListener("click", loadIndicadores);
-    q.addEventListener("keydown", (e)=>{ if(e.key==="Enter") loadIndicadores(); });
-
-    treeFilter.addEventListener("input", async () => {
-      const json = await getTree();
-      if(json.ok) renderTree(json.data);
-    });
-
-    // Botones (placeholder)
-    btnAgregar.addEventListener("click", () => {
-      const txt = selectedTarget?.type === "proceso"
-        ? "Conectar a /indicadores/nuevo?proceso_id=" + selectedTarget.id
-        : "Conectar a /indicadores/nuevo?subproceso_id=" + selectedTarget.id;
-
-      Swal.fire({ icon:"info", title:"Agregar", text: txt, confirmButtonColor:"#0ea5ff" });
-    });
-
-    btnCargar.addEventListener("click", () => {
-      const txt = selectedTarget?.type === "proceso"
-        ? "Conectar carga Excel/CSV para proceso_id=" + selectedTarget.id
-        : "Conectar carga Excel/CSV para subproceso_id=" + selectedTarget.id;
-
-      Swal.fire({ icon:"info", title:"Carga masiva", text: txt, confirmButtonColor:"#0ea5ff" });
-    });
-
+    treeFilter.addEventListener("input", loadTree);
     loadTree();
-  </script>
+</script>
 </body>
 </html>

@@ -235,3 +235,92 @@ def api_crear_indicador():
     db.session.add(ind)
     db.session.commit()
     return jsonify({"ok": True, "msg": "Indicador creado (por proceso).", "id": ind.id})
+# =========================
+#  GET, UPDATE & DELETE (Individual)
+# =========================
+@bp_indicadores.route("/api/indicadores/<int:id>", methods=["GET", "PUT", "DELETE"])
+def api_gestion_individual_indicador(id):
+    indicador = Indicador.query.get_or_404(id)
+
+    # Para cargar datos en el modal de edición
+    if request.method == "GET":
+        return jsonify({
+            "ok": True, 
+            "data": {
+                "id": indicador.id,
+                "nombre": indicador.nombre,
+                "descripcion": indicador.descripcion or "",
+                "frecuencia": indicador.frecuencia,
+                "meta": float(indicador.meta) if indicador.meta is not None else None,
+                "unidad": indicador.unidad,
+                "activo": indicador.activo
+            }
+        })
+
+    # Para guardar los cambios del indicador
+    if request.method == "PUT":
+        data = request.get_json(silent=True) or {}
+        
+        indicador.nombre = (data.get("nombre") or indicador.nombre).strip()
+        indicador.frecuencia = (data.get("frecuencia") or indicador.frecuencia).strip()
+        indicador.unidad = (data.get("unidad") or indicador.unidad).strip()
+        
+        meta = data.get("meta")
+        indicador.meta = float(meta) if meta not in (None, "") else None
+        
+        db.session.commit()
+        return jsonify({"ok": True, "msg": "Indicador actualizado correctamente."})
+
+    # Para eliminar el indicador
+    if request.method == "DELETE":
+        db.session.delete(indicador)
+        db.session.commit()
+        return jsonify({"ok": True, "msg": "Indicador eliminado."})
+    
+    import pandas as pd
+from flask import request, jsonify
+
+@bp_indicadores.post("/api/cargar-masivo")
+def api_cargar_masivo():
+    file = request.files.get('archivo')
+    proceso_id = request.form.get('proceso_id')
+    subproceso_id = request.form.get('subproceso_id')
+
+    if not file:
+        return jsonify({"ok": False, "msg": "No se recibió ningún archivo."}), 400
+
+    try:
+        # Leemos el archivo (soporta CSV o Excel)
+        if file.filename.endswith('.csv'):
+            df = pd.read_csv(file)
+        else:
+            df = pd.read_excel(file)
+
+        # Validamos columnas mínimas necesarias
+        required = ['nombre', 'frecuencia', 'meta']
+        if not all(col in df.columns for col in required):
+            return jsonify({"ok": False, "msg": "El archivo debe tener las columnas: nombre, frecuencia, meta"}), 400
+
+        nuevos_indicadores = []
+        for _, row in df.iterrows():
+            ind = Indicador(
+                nombre=str(row['nombre']),
+                descripcion=str(row.get('descripcion', '')),
+                frecuencia=str(row['frecuencia']),
+                meta=float(row['meta']) if pd.notnull(row['meta']) else None,
+                unidad=str(row.get('unidad', '%')),
+                proceso_id=int(proceso_id) if proceso_id else None,
+                subproceso_id=int(subproceso_id) if subproceso_id else None,
+                activo=True
+            )
+            nuevos_indicadores.append(ind)
+
+        db.session.add_all(nuevos_indicadores)
+        db.session.commit()
+
+        return jsonify({"ok": True, "count": len(nuevos_indicadores)})
+
+    except Exception as e:
+        db.session.rollback()
+        return jsonify({"ok": False, "msg": f"Error procesando el archivo: {str(e)}"}), 500
+    
